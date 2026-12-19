@@ -3,13 +3,15 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
-const { clientUrl } = require('./config');
+const prisma = require('./prisma');
+const { corsOrigin } = require('./config');
 const errorHandler = require('./middleware/error');
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(helmet());
-app.use(cors({ origin: clientUrl }));
+app.use(cors({ origin: corsOrigin }));
 app.use(express.json({ limit: '100kb' }));
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
@@ -21,7 +23,14 @@ const authLimiter = rateLimit({
   message: { error: 'Too many requests, try again later' },
 });
 
-app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+app.get('/api/health', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ status: 'ok', db: 'ok' });
+  } catch {
+    res.status(503).json({ status: 'error', db: 'unreachable' });
+  }
+});
 app.use('/api/auth', authLimiter, require('./routes/auth'));
 app.use('/api/boards', require('./routes/boards'));
 app.use('/api/lists', require('./routes/lists'));

@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
 
 export const session = {
   get access() { return localStorage.getItem('accessToken'); },
@@ -27,6 +27,17 @@ api.interceptors.request.use((config) => {
 
 // On 401, rotate the refresh token once and retry the original request.
 let refreshing = null;
+
+export async function refreshAccessToken() {
+  if (!session.refresh) return null;
+  refreshing ??= axios
+    .post(`${API_URL}/api/auth/refresh`, { refreshToken: session.refresh })
+    .finally(() => { refreshing = null; });
+  const { data } = await refreshing;
+  session.save(data);
+  return data.accessToken;
+}
+
 api.interceptors.response.use(
   (res) => res,
   async (error) => {
@@ -35,12 +46,8 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !original._retried && !isAuthCall && session.refresh) {
       original._retried = true;
       try {
-        refreshing ??= axios
-          .post(`${API_URL}/api/auth/refresh`, { refreshToken: session.refresh })
-          .finally(() => { refreshing = null; });
-        const { data } = await refreshing;
-        session.save(data);
-        original.headers.Authorization = `Bearer ${data.accessToken}`;
+        const accessToken = await refreshAccessToken();
+        original.headers.Authorization = `Bearer ${accessToken}`;
         return api(original);
       } catch {
         session.clear();

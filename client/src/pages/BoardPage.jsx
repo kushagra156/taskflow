@@ -29,11 +29,16 @@ export default function BoardPage() {
     const socket = connectSocket();
     socket.on('connect', () => { setLive(true); socket.emit('board:join', id); });
     socket.on('disconnect', () => setLive(false));
+    socket.on('connect_error', () => setLive(false));
     socket.on('board:changed', () => {
       qc.invalidateQueries({ queryKey: boardKey });
       qc.invalidateQueries({ queryKey: ['activity', id] });
+      qc.invalidateQueries({ queryKey: ['card'] });
     });
-    return () => { socket.emit('board:leave', id); socket.disconnect(); };
+    return () => {
+      if (socket.connected) socket.emit('board:leave', id);
+      socket.disconnect();
+    };
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));

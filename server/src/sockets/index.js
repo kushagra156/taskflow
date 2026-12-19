@@ -1,12 +1,12 @@
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
-const { jwtSecret, clientUrl } = require('../config');
+const { jwtSecret, corsOrigin } = require('../config');
 const prisma = require('../prisma');
 
 let io = null;
 
 function initSockets(httpServer) {
-  io = new Server(httpServer, { cors: { origin: clientUrl } });
+  io = new Server(httpServer, { cors: { origin: corsOrigin } });
 
   io.use((socket, next) => {
     try {
@@ -19,12 +19,21 @@ function initSockets(httpServer) {
 
   io.on('connection', (socket) => {
     socket.on('board:join', async (boardId) => {
-      const member = await prisma.boardMember.findUnique({
-        where: { userId_boardId: { userId: socket.user.id, boardId: Number(boardId) } },
-      });
-      if (member) socket.join(`board:${boardId}`);
+      const id = Number(boardId);
+      if (!Number.isInteger(id) || id <= 0) return;
+      try {
+        const member = await prisma.boardMember.findUnique({
+          where: { userId_boardId: { userId: socket.user.id, boardId: id } },
+        });
+        if (member) socket.join(`board:${id}`);
+      } catch (err) {
+        console.error('Socket board:join error:', err);
+      }
     });
-    socket.on('board:leave', (boardId) => socket.leave(`board:${boardId}`));
+    socket.on('board:leave', (boardId) => {
+      const id = Number(boardId);
+      if (Number.isInteger(id) && id > 0) socket.leave(`board:${id}`);
+    });
   });
 
   return io;
